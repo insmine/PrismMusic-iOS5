@@ -21,20 +21,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y fakeroot git perl unzip zip xz-utils lzma curl build-essential libtinfo5 libio-compress-lzma-perl
 
-      - name: Setup Theos + Linux armv7 Toolchain + iOS 9.3 SDK
+      - name: Setup Theos + Linux armv7 Toolchain + iOS 10.3 SDK
         run: |
           git clone --recursive --depth 1 https://github.com/theos/theos.git "$THEOS"
           mkdir -p "$THEOS/toolchain/linux/iphone" "$THEOS/sdks"
 
-          # Linux iOS clang/ld64/ldid 工具链 (支持 armv7)
           curl -fsSL https://github.com/sbingner/llvm-project/releases/download/v10.0.0-1/linux-ios-arm64e-clang-toolchain.tar.lzma -o toolchain.tar.lzma
           tar --lzma -xf toolchain.tar.lzma -C "$THEOS/toolchain/linux/iphone" --strip-components=1
           rm -f toolchain.tar.lzma
 
-          # 直接从 theos/sdks 稀疏拉取 iPhoneOS9.3.sdk（不会 404）
           git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git /tmp/theos-sdks
-          git -C /tmp/theos-sdks sparse-checkout set iPhoneOS9.3.sdk
-          mv /tmp/theos-sdks/iPhoneOS9.3.sdk "$THEOS/sdks/"
+          git -C /tmp/theos-sdks sparse-checkout set iPhoneOS10.3.sdk
+          mv /tmp/theos-sdks/iPhoneOS10.3.sdk "$THEOS/sdks/"
           rm -rf /tmp/theos-sdks
 
       - name: Compile PrismMusic & Package IPA
