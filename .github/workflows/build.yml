@@ -8,7 +8,7 @@ on:
 
 jobs:
   build-ipa:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     env:
       THEOS: ${{ github.workspace }}/theos
 
@@ -19,31 +19,39 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y fakeroot git perl unzip zip xz-utils curl build-essential libio-compress-lzma-perl
+          sudo apt-get install -y fakeroot git perl unzip zip xz-utils lzma curl build-essential libtinfo5 libio-compress-lzma-perl
 
-      - name: Setup Theos + Linux iOS armv7 Toolchain + iOS 9.3 SDK
+      - name: Setup Theos + Linux armv7 Toolchain + iOS 9.3 SDK
         run: |
           git clone --recursive --depth 1 https://github.com/theos/theos.git "$THEOS"
           mkdir -p "$THEOS/toolchain/linux/iphone" "$THEOS/sdks"
 
-          # Download Linux iOS clang/ld64/ldid toolchain (supports armv7)
-          curl -fsSL https://github.com/sbingner/llvm-project/releases/latest/download/linux-ios-arm64e-clang-toolchain.tar.lzma -o toolchain.tar.lzma
+          # Linux iOS clang/ld64/ldid 工具链 (支持 armv7)
+          curl -fsSL https://github.com/sbingner/llvm-project/releases/download/v10.0.0-1/linux-ios-arm64e-clang-toolchain.tar.lzma -o toolchain.tar.lzma
           tar --lzma -xf toolchain.tar.lzma -C "$THEOS/toolchain/linux/iphone" --strip-components=1
           rm -f toolchain.tar.lzma
 
-          # Download patched iPhoneOS 9.3 SDK (supports armv7 + deployment target iOS 5.0)
-          curl -fsSL https://github.com/theos/sdks/releases/latest/download/iPhoneOS9.3.sdk.tar.xz -o sdk.tar.xz
-          tar -xJf sdk.tar.xz -C "$THEOS/sdks"
-          rm -f sdk.tar.xz
+          # 直接从 theos/sdks 稀疏拉取 iPhoneOS9.3.sdk（不会 404）
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git /tmp/theos-sdks
+          git -C /tmp/theos-sdks sparse-checkout set iPhoneOS9.3.sdk
+          mv /tmp/theos-sdks/iPhoneOS9.3.sdk "$THEOS/sdks/"
+          rm -rf /tmp/theos-sdks
 
-      - name: Compile PrismMusic (armv7, min iOS 5.0)
+      - name: Compile PrismMusic & Package IPA
         run: |
+          PROJ_DIR="."
+          if [ ! -f "Makefile" ] && [ -f "PrismMusic/Makefile" ]; then
+            PROJ_DIR="PrismMusic"
+          fi
+          echo "Using project dir: $PROJ_DIR"
+          cd "$PROJ_DIR"
           make FINALPACKAGE=1
-
-      - name: Sign with ldid & Package IPA
-        run: |
           chmod +x scripts/package_ipa.sh
           ./scripts/package_ipa.sh
+          if [ "$PROJ_DIR" != "." ]; then
+            mkdir -p ../dist
+            cp dist/PrismMusic-iOS5-armv7.ipa ../dist/
+          fi
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
@@ -51,11 +59,3 @@ jobs:
           name: PrismMusic-iOS5-armv7-IPA
           path: dist/PrismMusic-iOS5-armv7.ipa
           retention-days: 90
-
-      - name: Attach IPA to GitHub Release (on tag push)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/PrismMusic-iOS5-armv7.ipa
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
